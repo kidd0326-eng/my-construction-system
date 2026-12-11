@@ -1,1 +1,169 @@
 
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工程甘特圖管理系統</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;margin:0;background:#f1f5f9;color:#1e293b;padding:20px}
+h1{margin-top:0;color:#1d4ed8}
+.panel{background:white;padding:18px;border-radius:12px;margin-bottom:16px;box-shadow:0 2px 8px #0001}
+input{padding:8px;border:1px solid #cbd5e1;border-radius:6px;min-width:125px}
+button{padding:9px 14px;border:0;border-radius:6px;background:#2563eb;color:white;cursor:pointer}
+button.delete{background:#dc2626}
+button.secondary{background:#64748b}
+.form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.field{display:flex;flex-direction:column;gap:5px}
+label{font-size:13px;color:#475569}
+.legend{display:flex;gap:18px;flex-wrap:wrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px}
+.blue{background:#2563eb}.red{background:#dc2626}
+.table-wrap{overflow:auto}
+table{border-collapse:collapse;width:100%;min-width:850px}
+th,td{padding:10px;border:1px solid #e2e8f0;text-align:left;font-size:13px}
+th{background:#f8fafc}
+.bar-area{min-width:400px;position:relative;height:48px;background:repeating-linear-gradient(90deg,#fff 0,#fff calc(10% - 1px),#e2e8f0 calc(10% - 1px),#e2e8f0 10%)}
+.bar{position:absolute;height:12px;border-radius:4px}
+.plan{top:7px;background:#2563eb}
+.actual{top:27px;background:#dc2626}
+.months{display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-bottom:5px}
+.small{font-size:12px;color:#64748b}
+</style>
+</head>
+<body>
+<h1>🏗️ 工程甘特圖管理系統</h1>
+<p>預定進度與實際進度管理</p>
+
+<div class="panel">
+<h3>新增工程項目</h3>
+<div class="form">
+<div class="field">
+<label>項目名稱</label>
+<input id="name" placeholder="例如：地下室開挖">
+</div>
+<div class="field">
+<label>預定開始日</label>
+<input id="ps" type="date">
+</div>
+<div class="field">
+<label>預定完成日</label>
+<input id="pe" type="date">
+</div>
+<div class="field">
+<label>實際開始日</label>
+<input id="as" type="date">
+</div>
+<div class="field">
+<label>實際完成日</label>
+<input id="ae" type="date">
+</div>
+<button onclick="addTask()">＋ 新增項目</button>
+</div>
+</div>
+
+<div class="panel">
+<div class="legend">
+<span><i class="dot blue"></i>預定進度</span>
+<span><i class="dot red"></i>實際進度</span>
+</div>
+<p class="small">藍色代表預定工期；紅色代表實際工期。</p>
+</div>
+
+<div class="panel">
+<h3>工程進度表</h3>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>編號</th><th>工程項目</th><th>預定開始</th><th>預定完成</th><th>實際開始</th><th>實際完成</th><th>預定工期</th><th>操作</th>
+</tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="panel">
+<h3>甘特圖時間軸</h3>
+<div id="chart"></div>
+</div>
+
+<script>
+let tasks=[
+{id:1,name:"假設工程",ps:"2026-12-01",pe:"2026-12-10",as:"2026-12-02",ae:"2026-12-11"},
+{id:2,name:"土方開挖",ps:"2026-12-11",pe:"2026-12-25",as:"2026-12-13",ae:""},
+{id:3,name:"基礎工程",ps:"2026-12-26",pe:"2027-01-15",as:"",ae:""}
+];
+
+const $=id=>document.getElementById(id);
+const day=d=>new Date(d+"T00:00:00");
+const diff=(a,b)=>Math.round((day(b)-day(a))/86400000)+1;
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function addTask(){
+let name=$("name").value.trim();
+let ps=$("ps").value,pe=$("pe").value;
+if(!name||!ps||!pe||pe<ps){alert("請填寫項目名稱及正確預定日期");return;}
+tasks.push({id:Date.now(),name,ps,pe,as:$("as").value,ae:$("ae").value});
+["name","ps","pe","as","ae"].forEach(id=>$(id).value="");
+render();
+}
+
+function update(id,key,value){
+let t=tasks.find(x=>x.id===id);
+t[key]=value;
+if((key==="ps"||key==="pe")&&t.ps&&t.pe&&t.pe<t.ps){alert("完成日期不可早於開始日期");t[key]="";}
+if(t.as&&t.ae&&t.ae<t.as){alert("實際完成日期不可早於實際開始日期");t[key]="";}
+render();
+}
+
+function removeTask(id){
+if(confirm("確定刪除此項目？")){
+tasks=tasks.filter(t=>t.id!==id);render();
+}
+}
+
+function render(){
+$("rows").innerHTML=tasks.map((t,i)=>`
+<tr>
+<td>${i+1}</td>
+<td><input value="${esc(t.name)}" onchange="update(${t.id},'name',this.value)"></td>
+<td><input type="date" value="${t.ps}" onchange="update(${t.id},'ps',this.value)"></td>
+<td><input type="date" value="${t.pe}" onchange="update(${t.id},'pe',this.value)"></td>
+<td><input type="date" value="${t.as}" onchange="update(${t.id},'as',this.value)"></td>
+<td><input type="date" value="${t.ae}" onchange="update(${t.id},'ae',this.value)"></td>
+<td>${t.ps&&t.pe?diff(t.ps,t.pe)+"天":"-"}</td>
+<td><button class="delete" onclick="removeTask(${t.id})">刪除</button></td>
+</tr>`).join("");
+
+let dates=tasks.flatMap(t=>[t.ps,t.pe,t.as,t.ae]).filter(Boolean).map(day);
+if(!dates.length){$("chart").innerHTML="請先新增工程項目";return;}
+let min=new Date(Math.min(...dates));
+let max=new Date(Math.max(...dates));
+min.setDate(min.getDate()-2);
+max.setDate(max.getDate()+2);
+let total=diff(min.toISOString().slice(0,10),max.toISOString().slice(0,10));
+let start=min.toISOString().slice(0,10);
+let end=max.toISOString().slice(0,10);
+$("chart").innerHTML=`
+<div class="months"><span>${start}</span><span>${end}</span></div>
+${tasks.map(t=>{
+function bar(a,b,cls){
+if(!a||!b||b<a)return "";
+let left=diff(start,a)-1;
+let width=diff(a,b);
+return `<div class="bar ${cls}" style="left:${left/total*100}%;width:${width/total*100}%"></div>`;
+}
+return `<div style="display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;padding:6px 0">
+<div class="small">${esc(t.name)}</div>
+<div class="bar-area">${bar(t.ps,t.pe,"plan")}${bar(t.as,t.ae||end,"actual")}</div>
+</div>`;
+}).join("")}`;
+}
+render();
+</script>
+</body>
+</html>
+
